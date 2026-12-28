@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kimbell's Needlepoint Maker</title>
+<meta name="description" content="Turn a photo into a needlepoint chart, then paint, fill and swap colours with your finger.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Kimbell's Needlepoint Maker">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="start">
+  <canvas id="motif" role="img" aria-label="Needlepoint chart of a lighthouse"></canvas>
+  <div>
+    <h1>Kimbell's Needlepoint Maker</h1>
+    <p>Turn a photo into a needlepoint chart, then paint, fill and swap colours with your finger. Your photo stays on this device.</p>
+    <label class="btn" for="file">Choose a photo</label>
+  </div>
+</main>
+
+<main id="crop" hidden>
+  <div class="pic"><div id="frame"><canvas id="photoCv" role="img" aria-label="Your photo"></canvas><div id="box"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div></div>
+  <div class="bar">
+    <p>Drag the corners so the subject fills the box.</p>
+    <div class="row"><button type="button" class="btn" id="whole">Whole photo</button><button type="button" class="btn main" id="cropped">Next</button></div>
+  </div>
+</main>
+
+<main id="setup" hidden>
+  <header><button type="button" id="back">Back</button><button type="button" id="recrop">Crop</button><label for="file">New photo</label></header>
+  <div class="pic"><canvas id="prev" role="img" aria-label="Preview of the chart"></canvas></div>
+  <form>
+    <div class="opts">
+      <fieldset><legend>Style</legend><label><input type="radio" name="mode" id="modeC" value="clean"><span>Flat</span></label><label><input type="radio" name="mode" id="modeS" value="shaded" checked><span>Some shading</span></label><label><input type="radio" name="mode" id="modeD" value="detailed"><span>Detailed</span></label></fieldset>
+      <div class="sl"><label for="wide">Stitches wide</label><output id="wideO" for="wide">50</output><small id="wideH">More stitches show more detail, but take longer to sew</small><input id="wide" type="range" min="20" max="200" value="50" aria-describedby="wideH"></div>
+      <div class="sl"><label for="cols">Most colours</label><output id="colsO" for="cols">12</output><small id="colsH">Fewer looks cleaner</small><input id="cols" type="range" min="2" max="40" value="12" aria-describedby="colsH"></div>
+      <label class="sw" for="plain"><span>Plain background<small>Makes a fairly even background one colour. It can't cut out busy scenes.</small></span><input type="checkbox" id="plain"></label>
+    </div>
+    <p id="got" aria-live="polite"></p>
+    <button type="submit" class="btn main" id="make">Make chart</button>
+  </form>
+</main>
+
+<main id="edit" hidden>
+  <header>
+    <h1>Kimbell's<br>Needlepoint Maker</h1>
+    <button id="undo" aria-label="Undo"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="redo" aria-label="Redo"><svg width="24" height="24" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <button id="save" class="btn">Save</button>
+  </header>
+  <div id="stage"><canvas id="cv" aria-label="Needlepoint chart. Drag to paint, use two fingers to zoom and move."></canvas></div>
+  <div id="dock">
+    <div id="ctx">
+      <div data-for="paint fill pick"><span id="hint"></span><span id="sizes" role="group" aria-label="Brush size"></span><button id="symb" class="tog" aria-pressed="true">Symbols</button><button id="photo" class="tog">Photo</button></div>
+      <div data-for="replace" hidden><button class="slot" id="from"><i></i>From</button><button class="slot" id="to"><i></i>To</button><button class="btn main" id="swap">Replace</button></div>
+    </div>
+    <div id="strip"><label id="add"><svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add colour<input type="color" id="newcol" value="#d81b60" aria-label="Add any colour"></label><span id="swatches"></span></div>
+    <div id="tools">
+      <button data-t="paint"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 20c4 0 6-1 6-4a3 3 0 0 0-5-2c-1 1 0 4-1 6ZM10 14 19 4l2 2-9 10"/></svg>Paint</button>
+      <button data-t="fill"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7-7 7ZM9 8 6 4M5 12h14M21 16v3"/></svg>Fill</button>
+      <button data-t="replace"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg>Replace</button>
+      <button data-t="pick"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m13 6 5 5M15 9 6 18l-3 3 1-5 9-9M14 5l2-2a2 2 0 0 1 5 5l-2 2"/></svg>Pick</button>
+    </div>
+  </div>
+</main>
+
+<input class="file" type="file" id="file" accept="image/*" aria-label="Choose a photo">
+<dialog id="ask" aria-labelledby="askH"><h2 id="askH">Replace your edited chart?</h2><p>Making a new chart removes the painting you've done. This can't be undone.</p><div class="row"><button class="btn" id="no">Keep my chart</button><button class="btn main" id="yes">Make new</button></div></dialog>
+<dialog id="out" aria-labelledby="outH"><h2 id="outH">Your chart</h2><img id="shot" alt="Chart with grid lines and a colour key"><p id="msg"></p><div class="row"><button class="btn" id="shut">Close</button><button class="btn main" id="dl">Save PNG</button></div></dialog>
+<dialog id="oops"><h2>That photo wouldn't open</h2><p>Try a JPEG or PNG, or take a screenshot of it and use that.</p><button class="btn main" id="ok">OK</button></dialog>
+
+<script src="convert.js"></script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,1 +1,33 @@
-# needlepoint-maker
+# Kimbell's Needlepoint Maker
+
+A phone-first website that turns a photo into a needlepoint chart. Paint with your finger, fill areas, replace one colour with another, undo, and save the chart as a PNG with a colour key.
+
+Plain HTML, CSS and JavaScript: `index.html` (page), `style.css` (look, with colours and sizes as variables at the top), `convert.js` (turns the photo into a chart), `chart.js` (draws the grid, symbols and colour names) and `app.js` (everything else). No build step and no server. Photos never leave the device.
+
+## Getting a clean chart
+
+- Crop close to the subject. One clear object works best.
+- **Flat** gives plain blocks of colour. **Some shading** adds lighter and darker tones. **Detailed** keeps the most, but is less tidy.
+- **Plain background** turns a fairly even background into one colour. It can't cut out busy scenes.
+- Lettering needs more stitches: try 80 wide or more.
+
+## Run it locally
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+## Put it on GitHub Pages
+
+1. Create a GitHub repo and add these files to the `main` branch, with `index.html` at the top level.
+2. Go to **Settings > Pages**.
+3. Under **Source**, choose **Deploy from a branch**.
+4. Pick **main** and **/ (root)**, then **Save**.
+
+The site appears at `https://<username>.github.io/<repo-name>/` after a minute or two.
+
+## Credits
+
+The font is Barlow Semi Condensed, under the licence in `barlow-LICENSE.txt`.

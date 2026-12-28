@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="Kimbell's Needlepoint Maker">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -32,17 +32,31 @@
   </div>
 </main>
 
+<main id="clear" hidden>
+  <div class="pic"><canvas id="clearCv" role="img" aria-label="Your photo. Tap parts to remove them."></canvas></div>
+  <div class="bar">
+    <fieldset class="two"><legend>What a tap does</legend><label><input type="radio" name="bg" id="bgClear" value="clear" checked><span>Clear an area</span></label><label><input type="radio" name="bg" id="bgKeep" value="keep"><span>Keep only this</span></label></fieldset>
+    <p id="bgHelp" aria-live="polite"></p>
+    <div class="row"><button type="button" class="btn" id="bgEdges">Clear edges</button><button type="button" class="btn" id="bgUndo">Undo</button><button type="button" class="btn main" id="bgDone">Done</button></div>
+  </div>
+</main>
+
 <main id="setup" hidden>
   <header><button type="button" id="back">Back</button><button type="button" id="recrop">Crop</button><label for="file">New photo</label></header>
-  <div class="pic"><canvas id="prev" role="img" aria-label="Preview of the chart"></canvas></div>
+  <div class="pic"><canvas id="prev" role="img" aria-label="Preview of the chart. Press and hold to see your photo."></canvas><span id="holdTip">Press and hold to see your photo</span></div>
   <form>
-    <div class="opts">
-      <fieldset><legend>Style</legend><label><input type="radio" name="mode" id="modeC" value="clean"><span>Flat</span></label><label><input type="radio" name="mode" id="modeS" value="shaded" checked><span>Some shading</span></label><label><input type="radio" name="mode" id="modeD" value="detailed"><span>Detailed</span></label></fieldset>
-      <div class="sl"><label for="wide">Stitches wide</label><output id="wideO" for="wide">50</output><small id="wideH">More stitches show more detail, but take longer to sew</small><input id="wide" type="range" min="20" max="200" value="50" aria-describedby="wideH"></div>
-      <div class="sl"><label for="cols">Most colours</label><output id="colsO" for="cols">12</output><small id="colsH">Fewer looks cleaner</small><input id="cols" type="range" min="2" max="40" value="12" aria-describedby="colsH"></div>
-      <label class="sw" for="plain"><span>Plain background<small>Makes a fairly even background one colour. It can't cut out busy scenes.</small></span><input type="checkbox" id="plain"></label>
+    <div id="tabs" role="group" aria-label="Settings"><button type="button" data-p="size">Size</button><button type="button" data-p="colours">Colours</button><button type="button" data-p="shading">Shading</button><button type="button" data-p="outlines">Outlines</button><button type="button" data-p="background">Background</button></div>
+    <div id="panels">
+      <div data-panel="size">
+        <div class="sl"><label for="inch">Finished width</label><output id="inchO" for="inch">5 inches</output><input id="inch" type="range" min="1.25" max="11" step="0.25" value="5"></div>
+        <div class="pair"><span id="holesL">Canvas<small>Holes per inch</small></span><fieldset class="four" aria-labelledby="holesL"><label><input type="radio" name="holes" id="h10" value="10"><span>10</span></label><label><input type="radio" name="holes" id="h13" value="13"><span>13</span></label><label><input type="radio" name="holes" id="h14" value="14"><span>14</span></label><label><input type="radio" name="holes" id="h18" value="18" checked><span>18</span></label></fieldset></div>
+      </div>
+      <div data-panel="colours"><div class="sl"><label for="cols">Most colours</label><output id="colsO" for="cols">12</output><small id="colsH">Fewer looks cleaner</small><input id="cols" type="range" min="2" max="40" value="12" aria-describedby="colsH"></div></div>
+      <div data-panel="shading"><fieldset><legend>Shading</legend><label><input type="radio" name="mode" id="modeC" value="clean"><span>Flat</span></label><label><input type="radio" name="mode" id="modeS" value="shaded" checked><span>Some shading</span></label><label><input type="radio" name="mode" id="modeD" value="detailed"><span>Detailed</span></label></fieldset></div>
+      <div data-panel="outlines"><label class="sw" for="lines"><span>Keep outlines<small>Best for cartoons and drawings with dark lines</small></span><input type="checkbox" id="lines"></label></div>
+      <div data-panel="background"><div class="sw"><span>Background<small id="bgNote">Tap away the parts you don't want.</small></span><button type="button" class="btn" id="bgOpen">Remove</button></div></div>
     </div>
-    <p id="got" aria-live="polite"></p>
+    <p id="got" aria-live="polite"></p><p id="got2"></p>
     <button type="submit" class="btn main" id="make">Make chart</button>
   </form>
 </main>
@@ -54,16 +68,19 @@
     <button id="redo" aria-label="Redo"><svg width="24" height="24" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
     <button id="save" class="btn">Save</button>
   </header>
+  <div id="bar"><p id="info"></p><button id="mid">Go to centre</button><button id="photo">Photo</button></div>
   <div id="stage"><canvas id="cv" aria-label="Needlepoint chart. Drag to paint, use two fingers to zoom and move."></canvas></div>
   <div id="dock">
     <div id="ctx">
-      <div data-for="paint fill pick"><span id="hint"></span><span id="sizes" role="group" aria-label="Brush size"></span><button id="symb" class="tog" aria-pressed="true">Symbols</button><button id="photo" class="tog">Photo</button></div>
+      <div data-for="paint fill pick"><span id="hint"></span><span id="sizes" role="group" aria-label="Brush size"></span><button id="cent" class="tog" aria-pressed="true">Centre</button><button id="symb" class="tog" aria-pressed="true">Symbols</button></div>
+      <div data-for="outline" hidden><p id="noPhoto" hidden>The photo isn't saved with this chart, but you can still draw.</p><label id="fadeRow"><span>Photo</span><input type="range" id="fade" min="0" max="100" value="35" aria-label="Fade between photo and chart"><span>Chart</span></label><span id="pens" role="group" aria-label="Line thickness"></span></div>
       <div data-for="replace" hidden><button class="slot" id="from"><i></i>From</button><button class="slot" id="to"><i></i>To</button><button class="btn main" id="swap">Replace</button></div>
     </div>
     <div id="strip"><label id="add"><svg width="28" height="28" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add colour<input type="color" id="newcol" value="#d81b60" aria-label="Add any colour"></label><span id="swatches"></span></div>
     <div id="tools">
       <button data-t="paint"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 20c4 0 6-1 6-4a3 3 0 0 0-5-2c-1 1 0 4-1 6ZM10 14 19 4l2 2-9 10"/></svg>Paint</button>
       <button data-t="fill"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7-7 7ZM9 8 6 4M5 12h14M21 16v3"/></svg>Fill</button>
+      <button data-t="outline"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M3 21l1-5L16 4l4 4L8 20zM13 7l4 4"/></svg>Outline</button>
       <button data-t="replace"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg>Replace</button>
       <button data-t="pick"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m13 6 5 5M15 9 6 18l-3 3 1-5 9-9M14 5l2-2a2 2 0 0 1 5 5l-2 2"/></svg>Pick</button>
     </div>
@@ -75,8 +92,8 @@
 <dialog id="out" aria-labelledby="outH"><h2 id="outH">Your chart</h2><img id="shot" alt="Chart with grid lines and a colour key"><p id="msg"></p><div class="row"><button class="btn" id="shut">Close</button><button class="btn main" id="dl">Save PNG</button></div></dialog>
 <dialog id="oops"><h2>That photo wouldn't open</h2><p>Try a JPEG or PNG, or take a screenshot of it and use that.</p><button class="btn main" id="ok">OK</button></dialog>
 
-<script src="convert.js"></script>
-<script src="chart.js"></script>
-<script src="app.js"></script>
+<script src="convert.js?v=6"></script>
+<script src="chart.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

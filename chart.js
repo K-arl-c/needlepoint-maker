@@ -28,6 +28,19 @@ function lines(g,x0,y0,x1,y1,X,Y,fine,bold,offX=0,offY=0,W=1e9,H=1e9,halo=true){
   if(fine)run(false,fine,'rgba(110,130,205,.45)'); // shows on both pale and dark stitches
   if(bold>2&&halo)run(true,bold+2,'rgba(255,255,255,.4)');run(true,bold,INK)}
 
+/* ---------- centre marks ---------- */
+const RED='#d2433a';
+/* with an odd count the centre is a stitch, with an even count it is the line between two */
+const centreText=(W,H)=>{const f=n=>n%2?`stitch ${(n+1)/2}`:`between stitches ${n/2} and ${n/2+1}`;return`Centre: ${f(W)} across, ${f(H)} down`};
+/* X and Y turn stitch positions into pixels; t is the line thickness. Drawn over the stitches, never part of them */
+function centreLines(g,W,H,X,Y,t){const bar=(x,y,w,h)=>{g.fillRect(x,y,w,h)},h=Math.max(1,Math.round(t*.35)),
+  px=(P,n)=>n%2?Math.round((P((n-1)/2)+P((n+1)/2))/2):P(n/2),cx=px(X,W)-(t>>1),cy=px(Y,H)-(t>>1),x0=X(0),y0=Y(0),w=X(W)-x0,l=Y(H)-y0;
+  const span=n=>n%2?[(n-1)/2,(n+1)/2]:[n/2-1,n/2+1],box=W%2||H%2?[span(W),span(H)]:null;
+  const all=e=>{bar(cx-e,y0,t+2*e,l);bar(x0,cy-e,w,t+2*e);if(box){const[a,b]=box[0].map(X),[c,d]=box[1].map(Y),k=t+2*e;bar(a-(t>>1)-e,c-(t>>1)-e,b-a+k,k);bar(a-(t>>1)-e,d-(t>>1)-e,b-a+k,k);bar(a-(t>>1)-e,c-(t>>1)-e,k,d-c+k);bar(b-(t>>1)-e,c-(t>>1)-e,k,d-c+k)}};
+  g.fillStyle='#ffffff';all(h);g.fillStyle=RED;all(0);return[cx+t/2,cy+t/2]}
+/* a small arrow whose tip is at x,y. dx,dy is the way it points */
+function arrow(g,x,y,dx,dy,s){g.beginPath();g.moveTo(x,y);g.lineTo(x-dx*s-dy*s*.7,y-dy*s-dx*s*.7);g.lineTo(x-dx*s+dy*s*.7,y-dy*s+dx*s*.7);g.closePath();g.fillStyle=RED;g.strokeStyle='#ffffff';g.lineWidth=Math.max(1,s*.16);g.lineJoin='miter';g.stroke();g.fill()}
+
 /* a whole chart at a fixed stitch size */
 function paint(g,d,x,y,s,symbols,offX=0,offY=0){const{W,H,grid,pal,sym}=d;
   for(let i=0;i<grid.length;i++){g.fillStyle=pal[grid[i]];g.fillRect(x+i%W*s,y+Math.floor(i/W)*s,s,s)}
@@ -39,12 +52,12 @@ function look(h){const[r,g,b]=rgb(h).map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1
   A=1.978*l-2.4286*m+.4506*s,B=.0259*l+.7828*m-.8087*s;return{L:.2105*l+.7936*m-.0041*s,C:Math.hypot(A,B),h:(Math.atan2(B,A)*180/Math.PI+360)%360}}
 function plain({L,C,h}){
   if(L<.2)return'Black';
-  if(L>.86&&C>.012&&h>30&&h<115)return'Cream';
+  if(L>.86&&C>.012&&C<.055&&h>30&&h<115)return'Cream';
   if(C<.022)return L>.965?'White':L>.75?'Pale grey':L>.45?'Grey':'Charcoal';
   if(C<.055&&h>30&&h<115)return L>.86?'Cream':L>.7?'Beige':L>.45?'Taupe':'Brown';
   if(C<.04)return L>.75?'Pale grey':L>.45?'Grey':L>.3?'Charcoal':'Black';
   if(h<14||h>=345)return L>.68?'Pink':L>.5?'Raspberry':'Plum';
-  if(h<38)return L>.7?'Pink':L<.38?'Maroon':'Red';
+  if(h<38)return L>.7?(h>24?'Coral':'Pink'):L<.38?'Maroon':'Red';
   if(h<100&&(L<.52||(C<.125&&L<.68)))return h>88?'Olive':'Brown';
   if(h<78&&C<.1)return L>.7?'Peach':'Tan';
   if(h<50)return L<.62?'Rust':'Coral';
@@ -65,5 +78,5 @@ function names(pal){const seen=pal.map(look),out=pal.map((_,i)=>plain(seen[i])),
   return out}
 /* a name for one more colour, without renaming the others */
 function nameNew(col,have){const l=look(col),n=plain(l),used=new Set(have);if(!used.has(n))return n;for(let k=2;;k++)if(!used.has(`${n} ${k}`))return`${n} ${k}`}
-Object.assign(Chart,{INK,SYMBOLS,inkFor,lum,symbol,swatch,lines,paint,names,nameNew});
+Object.assign(Chart,{INK,SYMBOLS,inkFor,lum,symbol,swatch,lines,paint,centreLines,centreText,arrow,names,nameNew});
 }

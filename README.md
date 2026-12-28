@@ -4,12 +4,14 @@ A phone-first website that turns a photo into a needlepoint chart. Paint with yo
 
 Plain HTML, CSS and JavaScript: `index.html` (page), `style.css` (look, with colours and sizes as variables at the top), `convert.js` (turns the photo into a chart), `chart.js` (draws the grid, symbols and colour names) and `app.js` (everything else). No build step and no server. Photos never leave the device.
 
-## Getting a clean chart
+## Getting a good chart
 
-- Crop close to the subject. One clear object works best.
-- **Flat** gives plain blocks of colour. **Some shading** adds lighter and darker tones. **Detailed** keeps the most, but is less tidy.
-- **Plain background** turns a fairly even background into one colour. It can't cut out busy scenes.
-- Lettering needs more stitches: try 80 wide or more.
+- Crop close to the subject, then use **Background > Remove** to tap away what you don't want.
+- **Size** sets the finished width and the canvas (holes per inch). Stitches = width x holes. More stitches show more detail.
+- **Shading**: Flat gives plain blocks of colour, Some shading adds lighter and darker tones, Detailed keeps the most but is less tidy.
+- **Outlines** keeps the dark lines in cartoons as lines one stitch thick. It turns itself on for drawings.
+- Press and hold the preview to compare it with the photo.
+- The **Outline** tool shows the photo under the chart so you can trace over it.
 
 ## Run it locally
 
@@ -27,6 +29,10 @@ Then open http://localhost:8000.
 4. Pick **main** and **/ (root)**, then **Save**.
 
 The site appears at `https://<username>.github.io/<repo-name>/` after a minute or two.
+
+## Changing the site later
+
+When you change `style.css` or a `.js` file, also raise the number in `?v=6` in `index.html`. That makes phones fetch the new file instead of an old copy.
 
 ## Credits
 

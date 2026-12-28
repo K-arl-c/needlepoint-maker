@@ -1,6 +1,6 @@
 {
 const $=id=>document.getElementById(id), KEY='needlepoint-v1';
-const {clamp,hex,convertPhoto}=Colour;
+const {clamp,analyse,convertPhoto}=Colour;
 const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const ctxOf=(c,w,h)=>{c.width=w;c.height=h;return c.getContext('2d')};
 
@@ -19,19 +19,44 @@ const roM=new ResizeObserver(()=>{if(!$('start').hidden)drawMotif()});roM.observ
 
 /* ---------- screens and photo ---------- */
 let src=null,draft=null,D=null; // photo pixels, chart being set up, chart being edited
-const WHOLE=[0,0,1,1],BLANK={wide:50,cols:12,mode:'shaded',plain:false,crop:WHOLE};
-let crop=WHOLE,used={...BLANK,src:null};
-const show=s=>{for(const n of['start','crop','setup','edit'])$(n).hidden=n!==s;if(s==='start')drawMotif();if(s==='edit')fit()};
+const WHOLE=[0,0,1,1],BLANK={inch:5,holes:18,cols:12,mode:'shaded',lines:false,ops:[],crop:WHOLE};
+let crop=WHOLE,ops=[],linesSet=false, // linesSet: the person chose the outlines switch themselves
+  used={...BLANK,src:null};
+const show=s=>{for(const n of['start','crop','clear','setup','edit'])$(n).hidden=n!==s;if(s==='start')drawMotif();if(s==='edit')fit()};
 function pixels(img,w,h){const k=Math.min(1,1600/Math.max(w,h)),c=canvas(Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k))),g=c.getContext('2d',{willReadFrequently:true});
   g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
   const d=g.getImageData(0,0,c.width,c.height);return{width:c.width,height:c.height,data:d.data,url:null,canvas:c}}
 const load=url=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=url});
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);
-  try{const i=await load(u);if(!i.naturalWidth)throw 0;src=pixels(i,i.naturalWidth,i.naturalHeight);crop=WHOLE;openCrop()}catch{$('oops').showModal()}finally{URL.revokeObjectURL(u)}};
+  try{const i=await load(u);if(!i.naturalWidth)throw 0;src=pixels(i,i.naturalWidth,i.naturalHeight);crop=WHOLE;ops=[];linesSet=false;openCrop()}catch{$('oops').showModal()}finally{URL.revokeObjectURL(u)}};
 $('ok').onclick=()=>$('oops').close();
-function openSetup(){show('setup');preview()}
-const settings=()=>({wide:+$('wide').value,cols:+$('cols').value,mode:document.querySelector('[name=mode]:checked').value,plain:$('plain').checked,crop});
-function setSettings(o){$('wide').value=o.wide;$('cols').value=o.cols;$({clean:'modeC',detailed:'modeD'}[o.mode]||'modeS').checked=true;$('plain').checked=!!o.plain;crop=o.crop||WHOLE}
+function openSetup(){show('setup');if(!linesSet)try{$('lines').checked=analyse(src,crop,ops).drawn}catch{}preview()}
+const holes=()=>+document.querySelector('[name=holes]:checked').value;
+const settings=()=>({inch:+$('inch').value,holes:holes(),wide:clamp(Math.round($('inch').value*holes()),20,200),cols:+$('cols').value,mode:document.querySelector('[name=mode]:checked').value,lines:$('lines').checked,outline:$('lines').checked,ops,crop});
+function setSettings(o){($('h'+o.holes)||$('h18')).checked=true;limits();$('inch').value=o.inch;$('cols').value=o.cols;$({clean:'modeC',detailed:'modeD'}[o.mode]||'modeS').checked=true;$('lines').checked=!!o.lines;linesSet=true;ops=o.ops||[];crop=o.crop||WHOLE}
+/* the width slider covers 20 to 200 stitches on the chosen canvas */
+function limits(){const h=holes(),v=$('inch').value;$('inch').min=Math.ceil(20/h*4)/4;$('inch').max=Math.floor(200/h*4)/4;$('inch').value=v}
+const num=v=>String(+v.toFixed(1)),inches=(W,H,h)=>`${num(W/h)} × ${num(H/h)} inches`,cms=(W,H,h)=>`${num(W/h*2.54)} × ${num(H/h*2.54)} cm`;
+/* put a canvas in the middle of its box, as large as fits. Worked out here because a height in percent let tall charts spill out of the box */
+function place(c,ratio){const b=c.parentElement,s=getComputedStyle(b),l=parseFloat(s.paddingLeft),t=parseFloat(s.paddingTop),w=b.clientWidth-l-parseFloat(s.paddingRight),h=b.clientHeight-t-parseFloat(s.paddingBottom),cw=Math.max(1,Math.min(w,h*ratio)),ch=cw/ratio;
+  c.style.width=cw+'px';c.style.height=ch+'px';c.style.left=l+(w-cw)/2+'px';c.style.top=t+(h-ch)/2+'px'}
+const roP=new ResizeObserver(()=>{for(const[s,c]of[['setup','prev'],['clear','clearCv']])if(!$(s).hidden)place($(c),$(c).width/$(c).height)});for(const c of['prev','clearCv'])roP.observe($(c).parentElement);
+/* settings tabs: one at a time */
+function tab(p){for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.p===p);for(const q of $('panels').children)q.classList.toggle('open',q.dataset.panel===p)}
+$('tabs').onclick=e=>{const p=e.target.dataset.p;if(p)tab(p)};tab('size');
+
+/* ---------- remove the background ---------- */
+const HELP={clear:'Tap the sky, the ground or anything else to remove it.',keep:'Tap the character. Everything not joined to it goes.'};
+const cropTo=(g,w,h)=>{g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(src.canvas,crop[0]*src.width,crop[1]*src.height,crop[2]*src.width,crop[3]*src.height,0,0,w,h)};
+function drawClear(note){const a=analyse(src,crop,ops),c=$('clearCv'),g=ctxOf(c,a.w,a.h);cropTo(g,a.w,a.h);
+  if(a.gone){const im=g.getImageData(0,0,a.w,a.h);for(let i=0;i<a.gone.length;i++)if(a.gone[i]){const v=((i%a.w>>3)+((i/a.w|0)>>3))&1?[255,255,255]:[226,232,250];im.data.set(v,i*4)}g.putImageData(im,0,0)}
+  place(c,a.w/a.h);$('bgUndo').disabled=!ops.length;$('bgHelp').textContent=note||HELP[document.querySelector('[name=bg]:checked').value]}
+const cleared=()=>{const g=analyse(src,crop,ops).gone;return g?g.reduce((s,v)=>s+(v?1:0),0):0};
+function clearOp(o){const n=cleared();ops=[...ops,o];
+  if(cleared()===n){ops=ops.slice(0,-1);drawClear(o.k==='edges'?'The edges are too mixed to clear in one go. Tap the parts instead.':o.k==='keep'?'Clear the area around it first, then tap it.':'Nothing to clear there. Try the middle of the area.')}else drawClear()}
+$('clearCv').onclick=e=>{const r=$('clearCv').getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;clearOp({k:document.querySelector('[name=bg]:checked').value,x:crop[0]+x*crop[2],y:crop[1]+y*crop[3]})};
+for(const n of['bgClear','bgKeep'])$(n).onchange=()=>drawClear();
+$('bgEdges').onclick=()=>clearOp({k:'edges'});$('bgUndo').onclick=()=>{ops=ops.slice(0,-1);drawClear()};$('bgDone').onclick=openSetup;$('bgOpen').onclick=()=>{show('clear');drawClear()};
 
 /* crop: a box over the photo, kept as fractions [x,y,w,h] */
 let grab=null;
@@ -47,16 +72,25 @@ for(const t of['pointerup','pointercancel'])$('box').addEventListener(t,e=>{if(g
 $('whole').onclick=()=>{crop=WHOLE;openSetup()};$('cropped').onclick=openSetup;$('recrop').onclick=()=>openCrop();
 const roC=new ResizeObserver(()=>{if(!$('crop').hidden&&src)openCrop()});roC.observe($('crop'));
 let pt;
-function preview(){$('wideO').value=$('wide').value;$('colsO').value=$('cols').value;
-  draft=convertPhoto(src,settings());
-  const s=clamp(Math.floor(1200/Math.max(draft.W,draft.H)),4,24);Chart.paint(ctxOf($('prev'),draft.W*s+4,draft.H*s+4),draft,2,2,s,false);
-  $('got').textContent=`${draft.W} × ${draft.H} stitches, ${draft.pal.length} colours${$('plain').checked&&!draft.plain?'. No plain background found.':''}`}
-const later=()=>{clearTimeout(pt);pt=setTimeout(()=>{pt=0;preview()},90)};
-for(const n of['wide','cols'])$(n).oninput=()=>{$(n+'O').value=$(n).value;later()};
-for(const[m,n]of[['modeC',8],['modeS',12],['modeD',16]])$(m).onchange=()=>{$('cols').value=n;$('colsO').value=$('cols').value;later()};
-$('plain').onchange=later;
+function labels(){const v=+$('inch').value;$('inchO').value=`${v} inch${v===1?'':'es'}`;$('colsO').value=$('cols').value;$('bgNote').textContent=ops.length?`Done, with ${ops.length} tap${ops.length===1?'':'s'}.`:"Tap away the parts you don't want.";$('bgOpen').textContent=ops.length?'Change':'Remove'}
+function drawPreview(){const s=clamp(Math.floor(1200/Math.max(draft.W,draft.H)),4,24),c=$('prev');Chart.paint(ctxOf(c,draft.W*s+4,draft.H*s+4),draft,2,2,s,false);place(c,c.width/c.height)}
+function preview(){labels();
+  try{const o=settings();draft=convertPhoto(src,o);draft.holes=o.holes;drawPreview();$('prev').hidden=false;
+    $('got').textContent=`Finished size: ${inches(draft.W,draft.H,o.holes)} (${cms(draft.W,draft.H,o.holes)})`;$('got2').textContent=`${draft.W} × ${draft.H} stitches, ${draft.pal.length} colours`}
+  catch(err){console.error(err);draft=null;$('prev').hidden=true;$('got').textContent="This photo couldn't be turned into a chart.";$('got2').textContent='Try a smaller crop, or a different photo.'}
+  $('make').disabled=!draft;$('holdTip').hidden=!draft}
+/* press and hold the preview to see the photo */
+let peek=false;
+$('prev').addEventListener('pointerdown',e=>{if(!draft||e.button)return;e.preventDefault();try{$('prev').setPointerCapture(e.pointerId)}catch{}peek=true;const c=$('prev'),g=c.getContext('2d');cropTo(g,c.width,c.height)});
+for(const t of['pointerup','pointercancel'])$('prev').addEventListener(t,()=>{if(peek){peek=false;if(draft)drawPreview()}});
+for(const t of['contextmenu','touchstart'])$('prev').addEventListener(t,e=>e.preventDefault(),{passive:false});
+const later=()=>{labels();clearTimeout(pt);pt=setTimeout(()=>{pt=0;preview()},90)};
+for(const n of['inch','cols'])$(n).oninput=later;
+for(const h of[10,13,14,18])$('h'+h).onchange=()=>{limits();later()};
+for(const[m,n]of[['modeC',8],['modeS',12],['modeD',16]])$(m).onchange=()=>{$('cols').value=n;later()};
+$('lines').onchange=()=>{linesSet=true;later()};
 $('back').onclick=()=>{if(D){setSettings(used);src=used.src||src;show('edit')}else show('start')};
-$('setup').querySelector('form').onsubmit=e=>{e.preventDefault();if(pt){clearTimeout(pt);pt=0;preview()}
+$('setup').querySelector('form').onsubmit=e=>{e.preventDefault();if(pt){clearTimeout(pt);pt=0;preview()}if(!draft)return;
   if(D&&(D.old||past.length))$('ask').showModal();else make()};
 $('no').onclick=()=>$('ask').close();
 $('yes').onclick=()=>{$('ask').close();make()};
@@ -65,10 +99,10 @@ function make(){used={...settings(),src};begin(draft);show('edit');keep()}
 
 /* ---------- editor state ---------- */
 let past=[],next=[],cnt=[],kept=new Set,sel=0,tool='paint',prevTool='paint',brush=3,from=-1,to=-1,slot='from';
-let symbols=true; // show symbols in the stitches
+let symbols=true,centre=true; // show symbols in the stitches, and the centre marks
 const cache=canvas(1,1);let cg; // the chart at one pixel a stitch
 const shown=i=>cnt[i]>0||kept.has(i)||i===sel;
-function begin(d){D=d;past=[];next=[];kept=new Set(d.kept||[]);sel=d.sel||0;from=to=-1;slot='from';
+function begin(d){D=d;D.holes=D.holes||18;past=[];next=[];kept=new Set(d.kept||[]);sel=d.sel||0;from=to=-1;slot='from';
   cnt=D.pal.map(()=>0);for(const v of D.grid)cnt[v]++;
   const ok=(a,t)=>Array.isArray(a)&&a.length===D.pal.length&&a.every(t);
   if(!ok(D.sym,v=>Number.isInteger(v)&&v>=0)){let n=0;const spare=D.pal.map((_,i)=>i);D.sym=[];for(const i of spare)if(shown(i))D.sym[i]=n++;for(const i of spare)if(D.sym[i]==null)D.sym[i]=n++}
@@ -82,6 +116,8 @@ function commit(idx,old,c){if(!idx.length)return;past.push({idx:Uint32Array.from
 function changed(){ui();keep()}
 function undo(){finish();const e=past.pop();if(!e)return;e.idx.forEach((i,n)=>put(i,e.old[n]));next.push(e);dirty();changed()}
 function redo(){finish();const e=next.pop();if(!e)return;e.idx.forEach(i=>put(i,e.c));past.push(e);dirty();changed()}
+/* the outline tool starts in black, added to the key if the chart has none */
+function black(){let b=-1,t=70;D.pal.forEach((h,i)=>{const m=Math.max(...[1,3,5].map(q=>parseInt(h.slice(q,q+2),16)));if(shown(i)&&m<t){t=m;b=i}});if(b<0){b=colour('#1a1a1a');kept.add(b)}return b}
 $('undo').onclick=undo;$('redo').onclick=redo;
 addEventListener('keydown',e=>{if($('edit').hidden||document.querySelector('dialog[open]')||!(e.ctrlKey||e.metaKey))return;const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(k==='y'){e.preventDefault();redo()}});
 
@@ -95,7 +131,7 @@ $('swap').onclick=()=>{if(from<0||to<0||from===to)return;const idx=[];D.grid.for
 
 /* ---------- drawing the view ---------- */
 const cv=$('cv'),ct=cv.getContext('2d'),view={x:0,y:0,s:0};let dpr=1,VW=0,VH=0,box=null,raf=0;
-const fitS=()=>Math.min((VW-16)/D.W,(VH-16)/D.H);
+const fitS=()=>Math.min((VW-24)/D.W,(VH-24)/D.H); // leaves room round the edge for the centre arrows
 function fit(){dpr=Math.min(devicePixelRatio||1,3);const w=$('stage').clientWidth,h=$('stage').clientHeight;if(!w||!h||!D)return;
   const was=view.s&&VW?view.s/fitS():0,cx=was?(VW/2-view.x)/view.s:0,cy=was?(VH/2-view.y)/view.s:0;
   VW=w;VH=h;const pw=Math.round(w*dpr),ph=Math.round(h*dpr);if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph}
@@ -119,20 +155,32 @@ function draw(){raf=0;if(!D||!VW||!box)return;const[bx0,by0,bx1,by1]=box;box=nul
   }else{ct.imageSmoothingEnabled=false;ct.drawImage(cache,ox,oy,W*p,H*p)}
   if(symbolsShow()){const s=Math.round(p);if(stampS!==s){stamps=[];stampS=s}
     for(let y=vy0;y<vy1;y++)for(let x=vx0;x<vx1;x++){const c=D.grid[y*W+x];let k=stamps[c];if(!k){k=stamps[c]=canvas(s,s);Chart.symbol(k.getContext('2d'),D.sym[c],D.pal[c],0,0,s)}ct.drawImage(k,X(x),Y(y))}}
+  if(tool==='outline'&&used.src){const s=used.src,c=used.crop; // the photo, lined up under the pen
+    ct.globalAlpha=1-fade/100;ct.imageSmoothingEnabled=true;ct.imageSmoothingQuality='high';ct.drawImage(s.canvas,c[0]*s.width,c[1]*s.height,c[2]*s.width,c[3]*s.height,ox,oy,W*p,H*p);ct.globalAlpha=1;
+    ct.fillStyle=D.pal[sel];for(let y=vy0;y<vy1;y++)for(let x=vx0;x<vx1;x++)if(D.grid[y*W+x]===sel)ct.fillRect(X(x),Y(y),X(x+1)-X(x),Y(y+1)-Y(y))}
   // one stitch of overlap, so the lines at the edge of a small redraw match a full one
   Chart.lines(ct,Math.max(0,vx0-1),Math.max(0,vy0-1),Math.min(W,vx1+1),Math.min(H,vy1+1),X,Y,p>=7?Math.max(1,Math.round(dpr*.5)):0,bold,0,0,W,H,view.s>=6);
+  if(centre){const t=Math.max(2,Math.round(dpr*1.5)),[cx,cy]=Chart.centreLines(ct,W,H,X,Y,t),s=9*dpr,w=cv.width,h=cv.height;
+    // arrows sit at the chart's edges, or at the edge of the view when the chart runs past it
+    if(cx>=0&&cx<=w){Chart.arrow(ct,cx,clamp(Y(0)-dpr,s,h),0,1,s);Chart.arrow(ct,cx,clamp(Y(H)+dpr,0,h-s),0,-1,s)}
+    if(cy>=0&&cy<=h){Chart.arrow(ct,clamp(X(0)-dpr,s,w),cy,1,0,s);Chart.arrow(ct,clamp(X(W)+dpr,0,w-s),cy,-1,0,s)}}
   ct.restore();if(stroke)counts()}
+/* bring the middle of the chart to the middle of the screen, close enough to count stitches */
+function goCentre(){view.s=Math.max(view.s,Math.min(20,Math.max(fitS(),20)));view.x=VW/2-D.W*view.s/2;view.y=VH/2-D.H*view.s/2;bound();dirty()}
 const roS=new ResizeObserver(()=>{if(!$('edit').hidden)fit()});roS.observe($('stage'));
 
 /* ---------- fingers ---------- */
-const pts=new Map;let stroke=null,tap=null,pinch=null,pan=null;
+const pts=new Map;let stroke=null,tap=null,pinch=null,pan=null,penId=0;
 const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 const cell=p=>[Math.floor((p.x-view.x)/view.s),Math.floor((p.y-view.y)/view.s)];
 const inside=([x,y])=>x>=0&&y>=0&&x<D.W&&y<D.H;
-function stamp(x,y){const r=(brush-1)/2,rr=(r+.35)**2;
+function stamp(x,y){const b=tool==='outline'?pen:brush,r=(b-1)/2,rr=(r+.35)**2;
   for(let j=Math.max(0,y-r);j<=Math.min(D.H-1,y+r);j++)for(let i=Math.max(0,x-r);i<=Math.min(D.W-1,x+r);i++){
-    if(brush>3&&(i-x)**2+(j-y)**2>rr)continue;const n=j*D.W+i;if(D.grid[n]===stroke.c)continue;if(!stroke.old.has(n))stroke.old.set(n,D.grid[n]);put(n,stroke.c)}
-  dirty(x-r,y-r,x+r,y+r)}
+    if(b>3&&(i-x)**2+(j-y)**2>rr)continue;const n=j*D.W+i;if(D.grid[n]===stroke.c)continue;if(!stroke.old.has(n))stroke.old.set(n,D.grid[n]);put(n,stroke.c)}
+  dirty(x-r,y-r,x+r,y+r);if(tool==='outline'&&pen===1)neat(x,y)}
+/* keep a drawn line one stitch thick: drop the corner stitch when the two either side of it touch diagonally */
+function neat(x,y){const t=stroke.path=stroke.path||[],l=t[t.length-1];if(l&&l[0]===x&&l[1]===y)return;t.push([x,y]);if(t.length<3)return;const a=t[t.length-3],b=t[t.length-2];
+  if(Math.abs(a[0]-x)===1&&Math.abs(a[1]-y)===1&&(b[0]===a[0]||b[1]===a[1])&&(b[0]===x||b[1]===y)){t.splice(t.length-2,1);const n=b[1]*D.W+b[0];if(inside(b)&&stroke.old.has(n)&&!t.some(q=>q[0]===b[0]&&q[1]===b[1])){put(n,stroke.old.get(n));stroke.old.delete(n);dirty(b[0],b[1],b[0],b[1])}}}
 function lineTo([x1,y1]){let[x,y]=stroke.at;const dx=Math.abs(x1-x),dy=-Math.abs(y1-y),sx=x<x1?1:-1,sy=y<y1?1:-1;let er=dx+dy;
   while(x!==x1||y!==y1){const e2=2*er;if(e2>=dy){er+=dy;x+=sx}if(e2<=dx){er+=dx;y+=sy}stamp(x,y)}stroke.at=[x1,y1]}
 function finish(){if(!stroke)return;const s=stroke;stroke=null;commit([...s.old.keys()],[...s.old.values()],s.c)}
@@ -140,8 +188,10 @@ function revert(){if(!stroke)return;for(const[i,o]of stroke.old)put(i,o);stroke=
 const two=()=>{const[a,b]=[...pts.values()];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}};
 cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}
   if(e.pointerType==='mouse'&&e.button){if(e.button===1)pan=pos(e);return}
+  // with a pencil down, ignore the hand resting on the screen
+  if(e.pointerType==='pen'){if(!penId&&pts.size){revert();pts.clear();pinch=tap=null}penId=e.pointerId}else if(penId)return;
   pts.set(e.pointerId,pos(e));
-  if(pts.size===1){const c=cell(pos(e));if(tool==='paint'){stroke={old:new Map,at:c,c:sel};stamp(...c)}else tap=pos(e)}
+  if(pts.size===1){const c=cell(pos(e));if(tool==='paint'||tool==='outline'){stroke={old:new Map,at:c,c:sel};stamp(...c)}else tap=pos(e)}
   else{revert();tap=null;pinch=pts.size===2?two():null}});
 cv.addEventListener('pointermove',e=>{
   if(pan){const p=pos(e);view.x+=p.x-pan.x;view.y+=p.y-pan.y;pan=p;bound();dirty();return}
@@ -149,7 +199,8 @@ cv.addEventListener('pointermove',e=>{
   if(pinch&&pts.size===2){const n=two(),lo=fitS(),s=clamp(view.s*n.d/pinch.d,lo,Math.max(lo,48)),k=s/view.s;view.x=n.x-(pinch.x-view.x)*k;view.y=n.y-(pinch.y-view.y)*k;view.s=s;bound();pinch=n;dirty()}
   else if(stroke){const l=e.getCoalescedEvents?.()||[];for(const q of l.length?l:[e])lineTo(cell(pos(q)))}
   else if(tap){const p=pos(e);if(Math.hypot(p.x-tap.x,p.y-tap.y)>14)tap=null}});
-function up(e){if(e.type==='pointerup'&&pts.has(e.pointerId)){if(stroke){lineTo(cell(pos(e)));finish()}else if(tap){const c=cell(tap);if(inside(c))act(c)}}
+function up(e){if(e.pointerId===penId)penId=0;else if(e.pointerType==='touch'&&!pts.has(e.pointerId))return;
+  if(e.type==='pointerup'&&pts.has(e.pointerId)){if(stroke){lineTo(cell(pos(e)));finish()}else if(tap){const c=cell(tap);if(inside(c))act(c)}}
   else if(stroke)finish();
   pan=null;tap=null;pts.delete(e.pointerId);pinch=pts.size===2?two():null}
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
@@ -161,12 +212,17 @@ function act([x,y]){const c=D.grid[y*D.W+x];if(tool==='fill')fill(x,y);else if(t
 const SIZES=[1,3,7,13];
 $('sizes').innerHTML=SIZES.map((s,i)=>`<button data-s="${s}" aria-label="Brush ${s} stitches wide"><i style="width:${[7,12,18,25][i]}px;height:${[7,12,18,25][i]}px"></i></button>`).join('');
 $('sizes').onclick=e=>{const b=e.target.closest('button');if(b){brush=+b.dataset.s;ui()}};
-function setTool(t){if(t==='pick'&&tool!=='pick')prevTool=tool==='fill'?'fill':'paint';if(t==='replace'){from=to=-1;slot='from'}tool=t;ui()}
+let pen=1,fade=35;
+$('pens').innerHTML=[1,3].map((s,i)=>`<button data-s="${s}" aria-label="Line ${s} stitch${s>1?'es':''} thick"><i style="width:${[7,14][i]}px;height:${[7,14][i]}px"></i></button>`).join('');
+$('pens').onclick=e=>{const b=e.target.closest('button');if(b){pen=+b.dataset.s;ui()}};
+$('fade').oninput=()=>{fade=+$('fade').value;dirty()};
+function setTool(t){if(t==='pick'&&tool!=='pick')prevTool=tool==='replace'?'paint':tool;if(t==='outline'&&tool!=='outline'&&tool!=='pick')sel=black();if((t==='outline')!==(tool==='outline'))dirty();if(t==='replace'){from=to=-1;slot='from'}tool=t;ui()}
 $('tools').onclick=e=>{const t=e.target.closest('[data-t]')?.dataset.t;if(t)setTool(t)};
-function choose(i){if(tool==='replace'){if(slot==='from'){if(!cnt[i])return;from=i;if(to===i)to=-1;slot='to'}else if(i!==from)to=i}else{sel=i;if(tool==='pick')tool=prevTool;keep()}ui()}
+function choose(i){if(tool==='replace'){if(slot==='from'){if(!cnt[i])return;from=i;if(to===i)to=-1;slot='to'}else if(i!==from)to=i}else{sel=i;if(tool==='pick')tool=prevTool;if(tool==='outline')dirty();keep()}ui()}
 const reveal=()=>$('swatches').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
 $('swatches').onclick=e=>{const b=e.target.closest('button');if(b)choose(+b.dataset.i)};
 $('newcol').onchange=e=>{const i=colour(e.target.value);kept.add(i);if(tool==='replace')slot='to';choose(i);reveal();keep()};
+$('cent').onclick=()=>{centre=!centre;dirty();ui();keep()};$('mid').onclick=goCentre;
 $('symb').onclick=()=>{symbols=!symbols;dirty();ui();keep()};
 $('from').onclick=()=>{slot='from';ui()};$('to').onclick=()=>{slot='to';ui()};
 const say=n=>n.toLocaleString('en-GB');
@@ -182,9 +238,11 @@ function ui(){
   document.querySelectorAll('#tools [data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===tool));
   document.querySelectorAll('#ctx>[data-for]').forEach(d=>d.hidden=!d.dataset.for.split(' ').includes(tool));
   $('sizes').hidden=tool!=='paint';$('hint').hidden=tool==='paint';document.querySelectorAll('#sizes button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===brush));
-  $('hint').textContent={fill:'Tap an area to fill',pick:'Tap a stitch'}[tool]||'';$('symb').setAttribute('aria-pressed',symbols);
+  $('hint').textContent={fill:'Tap an area to fill',pick:'Tap a stitch'}[tool]||'';$('symb').setAttribute('aria-pressed',symbols);$('cent').setAttribute('aria-pressed',centre);
   for(const[n,v]of[['from',from],['to',to]]){const b=$(n),i=b.firstChild;b.setAttribute('aria-pressed',slot===n);i.className=v<0?'none':'';i.innerHTML=v<0?'':Chart.swatch(D.pal[v],D.sym[v]);b.setAttribute('aria-label',(n==='from'?'From ':'To ')+(v<0?'(choose a colour)':D.names[v]))}
   $('swap').disabled=from<0||to<0;$('swap').textContent=from<0?'Replace':`Replace ${say(cnt[from])}`;
+  document.querySelectorAll('#pens button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===pen));$('fadeRow').hidden=!used.src;$('noPhoto').hidden=!!used.src;
+  $('info').textContent=`${inches(D.W,D.H,D.holes)} on ${D.holes}-hole\n${D.W} × ${D.H} stitches`;
   $('undo').disabled=!past.length;$('redo').disabled=!next.length;
   key(tool==='replace'?(slot==='from'?from:to):sel)}
 
@@ -194,28 +252,32 @@ const pack=a=>{const b=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s=
 const unpack=s=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return new Uint16Array(b.buffer)};
 function keep(){clearTimeout(st);st=setTimeout(store,500)}
 function store(){clearTimeout(st);st=0;if(!D)return;
-  const o={W:D.W,H:D.H,pal:D.pal,sym:D.sym,names:D.names,symbols,grid:pack(D.grid),kept:[...kept],sel,old:!!(D.old||past.length),wide:used.wide,cols:used.cols,mode:used.mode,plain:used.plain,crop:used.crop};
+  const o={W:D.W,H:D.H,pal:D.pal,sym:D.sym,names:D.names,symbols,centre,grid:pack(D.grid),kept:[...kept],sel,old:!!(D.old||past.length),holes:D.holes,inch:used.inch,cols:used.cols,mode:used.mode,lines:used.lines,ops:used.ops,crop:used.crop};
   const s=used.src;if(s&&!s.url)try{s.url=s.canvas.toDataURL('image/jpeg',.85)}catch{}
   try{localStorage.setItem(KEY,JSON.stringify({...o,photo:s?.url}))}catch{try{localStorage.setItem(KEY,JSON.stringify(o))}catch{}}}
 addEventListener('pagehide',()=>{if(st)store()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&st)store()});
 function restore(){try{const o=JSON.parse(localStorage.getItem(KEY));if(!o)return false;const grid=unpack(o.grid);
     if(grid.length!==o.W*o.H||!o.pal.every(h=>/^#[0-9a-f]{6}$/.test(h))||grid.some(v=>v>=o.pal.length))return false;
-    used={src:null};for(const k in BLANK)used[k]=o[k]??BLANK[k];setSettings(used);
-    symbols=o.symbols!==false;begin({W:o.W,H:o.H,pal:o.pal,sym:o.sym,names:o.names,grid,kept:o.kept,sel:o.sel<o.pal.length?o.sel:0,old:o.old});show('edit');
-    if(o.photo)load(o.photo).then(i=>{const s=pixels(i,i.naturalWidth,i.naturalHeight);s.url=o.photo;used.src=s;src=src||s}).catch(()=>{});
+    used={src:null};for(const k in BLANK)used[k]=o[k]??BLANK[k];
+    if(o.holes==null){used.inch=o.W/18;used.ops=o.plain?[{k:'edges'}]:[]}setSettings(used); // charts from before sizes were in inches
+
+    symbols=o.symbols!==false;centre=o.centre!==false;begin({W:o.W,H:o.H,pal:o.pal,sym:o.sym,names:o.names,holes:o.holes,grid,kept:o.kept,sel:o.sel<o.pal.length?o.sel:0,old:o.old});show('edit');
+    if(o.photo)load(o.photo).then(i=>{const s=pixels(i,i.naturalWidth,i.naturalHeight);s.url=o.photo;used.src=s;src=src||s;ui();if(tool==='outline')dirty()}).catch(()=>{});
     return true}catch{return false}}
 
 /* ---------- PNG ---------- */
 let blob=null,shotURL='';
 async function chartPNG(){await Promise.all([500,700].map(w=>document.fonts.load(w+' 20px "Barlow Semi Condensed"'))).catch(()=>{});
-  const{W,H}=D,s=clamp(Math.floor(Math.sqrt(11e6/(W*H))),8,28),m=50,cw=Math.max(W*s+m*2,760),x0=Math.floor((cw-W*s)/2),F=(w,p)=>`${w} ${p}px "Barlow Semi Condensed",sans-serif`,top=100;
-  const list=D.pal.map((_,i)=>i).filter(i=>cnt[i]).sort((a,b)=>cnt[b]-cnt[a]),cols=Math.max(3,Math.floor((cw-m*2)/260)),kw=Math.floor((cw-m*2)/cols),ky=top+H*s+60,rh=60;
+  const{W,H}=D,s=clamp(Math.floor(Math.sqrt(11e6/(W*H))),8,28),m=50,cw=Math.max(W*s+m*2,760),x0=Math.floor((cw-W*s)/2),F=(w,p)=>`${w} ${p}px "Barlow Semi Condensed",sans-serif`,top=108;
+  const list=D.pal.map((_,i)=>i).filter(i=>cnt[i]).sort((a,b)=>cnt[b]-cnt[a]),cols=Math.max(3,Math.floor((cw-m*2)/260)),kw=Math.floor((cw-m*2)/cols),ky=top+H*s+88,rh=60;
   const c=canvas(1,1),g=ctxOf(c,cw,ky+Math.ceil(list.length/cols)*rh+m);g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   g.fillStyle=Chart.INK;g.textBaseline='middle';g.font=F(700,34);g.fillText("Kimbell's Needlepoint Maker",x0<m?m:x0,36);
-  g.font=F(500,17);g.textAlign='right';g.fillText(`${W} × ${H} stitches, ${list.length} colours`,x0+W*s<700?cw-m:x0+W*s,38);
+  g.font=F(500,17);g.textAlign='right';const rx=x0+W*s<700?cw-m:x0+W*s;g.fillText(`${inches(W,H,D.holes)} (${cms(W,H,D.holes)}) on ${D.holes}-hole canvas`,rx,27);g.fillText(`${W} × ${H} stitches, ${list.length} colours`,rx,50);
   Chart.paint(g,D,x0,top,s,true);
-  g.fillStyle=Chart.INK;const ev=s*10<36?20:10;g.textAlign='center';for(let x=ev;x<=W;x+=ev)g.fillText(x,x0+x*s,top-14);
-  g.textAlign='right';for(let y=ev;y<=H;y+=ev)g.fillText(y,x0-8,top+y*s);g.textAlign='left';
+  {const[cx,cy]=Chart.centreLines(g,W,H,i=>x0+i*s,i=>top+i*s,3);Chart.arrow(g,cx,top-3,0,1,13);Chart.arrow(g,cx,top+H*s+3,0,-1,13);Chart.arrow(g,x0-3,cy,1,0,13);Chart.arrow(g,x0+W*s+3,cy,-1,0,13)}
+  g.fillStyle=Chart.INK;const ev=s*10<36?20:10;g.textAlign='center';for(let x=ev;x<=W;x+=ev)g.fillText(x,x0+x*s,top-27);
+  g.textAlign='right';for(let y=ev;y<=H;y+=ev)g.fillText(y,x0-19,top+y*s);g.textAlign='left';
+  g.font=F(700,20);g.fillText(Chart.centreText(W,H),Math.max(x0,m),top+H*s+46);
   list.forEach((i,n)=>{const x=m+n%cols*kw,y=ky+Math.floor(n/cols)*rh;g.fillStyle=D.pal[i];g.fillRect(x,y,44,44);Chart.symbol(g,D.sym[i],D.pal[i],x,y,44);g.strokeStyle=Chart.INK;g.lineWidth=2;g.strokeRect(x+1,y+1,42,42);
     g.fillStyle=Chart.INK;g.font=F(700,20);g.fillText(D.names[i],x+54,y+12,kw-60);g.font=F(500,18);g.fillText(stitches(cnt[i]),x+54,y+33,kw-60)});
   return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),'image/png'))}

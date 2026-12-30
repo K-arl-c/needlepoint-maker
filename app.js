@@ -32,9 +32,9 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 $('ok').onclick=()=>$('oops').close();
 function openSetup(){show('setup');if(!linesSet)try{$('lines').checked=analyse(src,crop,ops).drawn}catch{}preview()}
 const holes=()=>+document.querySelector('[name=holes]:checked').value;
-const settings=()=>({inch:+$('inch').value,holes:holes(),wide:clamp(Math.round($('inch').value*holes()),20,200),cols:+$('cols').value,mode:document.querySelector('[name=mode]:checked').value,lines:$('lines').checked,outline:$('lines').checked,ops,crop});
+const settings=()=>({inch:+$('inch').value,holes:holes(),wide:clamp(Math.round(($('inch').value*holes()-1)/2)*2+1,21,199),cols:+$('cols').value,mode:document.querySelector('[name=mode]:checked').value,lines:$('lines').checked,outline:$('lines').checked,ops,crop});
 function setSettings(o){($('h'+o.holes)||$('h18')).checked=true;limits();$('inch').value=o.inch;$('cols').value=o.cols;$({clean:'modeC',detailed:'modeD'}[o.mode]||'modeS').checked=true;$('lines').checked=!!o.lines;linesSet=true;ops=o.ops||[];crop=o.crop||WHOLE}
-/* the width slider covers 20 to 200 stitches on the chosen canvas */
+/* the width slider covers about 20 to 200 stitches on the chosen canvas */
 function limits(){const h=holes(),v=$('inch').value;$('inch').min=Math.ceil(20/h*4)/4;$('inch').max=Math.floor(200/h*4)/4;$('inch').value=v}
 const num=v=>String(+v.toFixed(1)),inches=(W,H,h)=>`${num(W/h)} × ${num(H/h)} inches`,cms=(W,H,h)=>`${num(W/h*2.54)} × ${num(H/h*2.54)} cm`;
 /* put a canvas in the middle of its box, as large as fits. Worked out here because a height in percent let tall charts spill out of the box */
@@ -160,13 +160,13 @@ function draw(){raf=0;if(!D||!VW||!box)return;const[bx0,by0,bx1,by1]=box;box=nul
     ct.fillStyle=D.pal[sel];for(let y=vy0;y<vy1;y++)for(let x=vx0;x<vx1;x++)if(D.grid[y*W+x]===sel)ct.fillRect(X(x),Y(y),X(x+1)-X(x),Y(y+1)-Y(y))}
   // one stitch of overlap, so the lines at the edge of a small redraw match a full one
   Chart.lines(ct,Math.max(0,vx0-1),Math.max(0,vy0-1),Math.min(W,vx1+1),Math.min(H,vy1+1),X,Y,p>=7?Math.max(1,Math.round(dpr*.5)):0,bold,0,0,W,H,view.s>=6);
-  if(centre){const t=Math.max(2,Math.round(dpr*1.5)),[cx,cy]=Chart.centreLines(ct,W,H,X,Y,t),s=9*dpr,w=cv.width,h=cv.height;
+  if(centre){const[cx,cy]=Chart.centreStitch(ct,W,H,X,Y,Math.round(dpr*2.5),9*dpr),s=9*dpr,w=cv.width,h=cv.height;
     // arrows sit at the chart's edges, or at the edge of the view when the chart runs past it
     if(cx>=0&&cx<=w){Chart.arrow(ct,cx,clamp(Y(0)-dpr,s,h),0,1,s);Chart.arrow(ct,cx,clamp(Y(H)+dpr,0,h-s),0,-1,s)}
     if(cy>=0&&cy<=h){Chart.arrow(ct,clamp(X(0)-dpr,s,w),cy,1,0,s);Chart.arrow(ct,clamp(X(W)+dpr,0,w-s),cy,-1,0,s)}}
   ct.restore();if(stroke)counts()}
-/* bring the middle of the chart to the middle of the screen, close enough to count stitches */
-function goCentre(){view.s=Math.max(view.s,Math.min(20,Math.max(fitS(),20)));view.x=VW/2-D.W*view.s/2;view.y=VH/2-D.H*view.s/2;bound();dirty()}
+/* bring the centre stitch to the middle of the screen, close enough to count stitches */
+function goCentre(){view.s=Math.max(view.s,Math.min(20,Math.max(fitS(),20)));view.x=VW/2-(Math.floor(D.W/2)+.5)*view.s;view.y=VH/2-(Math.floor(D.H/2)+.5)*view.s;bound();dirty()}
 const roS=new ResizeObserver(()=>{if(!$('edit').hidden)fit()});roS.observe($('stage'));
 
 /* ---------- fingers ---------- */
@@ -274,7 +274,7 @@ async function chartPNG(){await Promise.all([500,700].map(w=>document.fonts.load
   g.fillStyle=Chart.INK;g.textBaseline='middle';g.font=F(700,34);g.fillText("Kimbell's Needlepoint Maker",x0<m?m:x0,36);
   g.font=F(500,17);g.textAlign='right';const rx=x0+W*s<700?cw-m:x0+W*s;g.fillText(`${inches(W,H,D.holes)} (${cms(W,H,D.holes)}) on ${D.holes}-hole canvas`,rx,27);g.fillText(`${W} × ${H} stitches, ${list.length} colours`,rx,50);
   Chart.paint(g,D,x0,top,s,true);
-  {const[cx,cy]=Chart.centreLines(g,W,H,i=>x0+i*s,i=>top+i*s,3);Chart.arrow(g,cx,top-3,0,1,13);Chart.arrow(g,cx,top+H*s+3,0,-1,13);Chart.arrow(g,x0-3,cy,1,0,13);Chart.arrow(g,x0+W*s+3,cy,-1,0,13)}
+  {const[cx,cy]=Chart.centreStitch(g,W,H,i=>x0+i*s,i=>top+i*s,5,18);Chart.arrow(g,cx,top-3,0,1,13);Chart.arrow(g,cx,top+H*s+3,0,-1,13);Chart.arrow(g,x0-3,cy,1,0,13);Chart.arrow(g,x0+W*s+3,cy,-1,0,13)}
   g.fillStyle=Chart.INK;const ev=s*10<36?20:10;g.textAlign='center';for(let x=ev;x<=W;x+=ev)g.fillText(x,x0+x*s,top-27);
   g.textAlign='right';for(let y=ev;y<=H;y+=ev)g.fillText(y,x0-19,top+y*s);g.textAlign='left';
   g.font=F(700,20);g.fillText(Chart.centreText(W,H),Math.max(x0,m),top+H*s+46);

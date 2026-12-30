@@ -30,14 +30,15 @@ function lines(g,x0,y0,x1,y1,X,Y,fine,bold,offX=0,offY=0,W=1e9,H=1e9,halo=true){
 
 /* ---------- centre marks ---------- */
 const RED='#d2433a';
-/* with an odd count the centre is a stitch, with an even count it is the line between two */
-const centreText=(W,H)=>{const f=n=>n%2?`stitch ${(n+1)/2}`:`between stitches ${n/2} and ${n/2+1}`;return`Centre: ${f(W)} across, ${f(H)} down`};
-/* X and Y turn stitch positions into pixels; t is the line thickness. Drawn over the stitches, never part of them */
-function centreLines(g,W,H,X,Y,t){const bar=(x,y,w,h)=>{g.fillRect(x,y,w,h)},h=Math.max(1,Math.round(t*.35)),
-  px=(P,n)=>n%2?Math.round((P((n-1)/2)+P((n+1)/2))/2):P(n/2),cx=px(X,W)-(t>>1),cy=px(Y,H)-(t>>1),x0=X(0),y0=Y(0),w=X(W)-x0,l=Y(H)-y0;
-  const span=n=>n%2?[(n-1)/2,(n+1)/2]:[n/2-1,n/2+1],box=W%2||H%2?[span(W),span(H)]:null;
-  const all=e=>{bar(cx-e,y0,t+2*e,l);bar(x0,cy-e,w,t+2*e);if(box){const[a,b]=box[0].map(X),[c,d]=box[1].map(Y),k=t+2*e;bar(a-(t>>1)-e,c-(t>>1)-e,b-a+k,k);bar(a-(t>>1)-e,d-(t>>1)-e,b-a+k,k);bar(a-(t>>1)-e,c-(t>>1)-e,k,d-c+k);bar(b-(t>>1)-e,c-(t>>1)-e,k,d-c+k)}};
-  g.fillStyle='#ffffff';all(h);g.fillStyle=RED;all(0);return[cx+t/2,cy+t/2]}
+/* The centre is one stitch. New charts have an odd count both ways, so it is the exact middle. Older charts can have an even count:
+   then it is the stitch just right of, or below, the middle */
+const mid=n=>Math.floor(n/2);
+const centreText=(W,H)=>{const off=[W%2?'':'right of',H%2?'':'below'].filter(Boolean).join(' and ');return`Centre: stitch ${mid(W)+1} across, ${mid(H)+1} down${off?` (half a stitch ${off} the exact middle)`:''}`};
+/* A red frame with white edges round the centre stitch. X and Y turn stitch positions into pixels, t is the frame's thickness and
+   least its smallest inside size, so it can be found when zoomed out. Drawn over the stitches, never part of them */
+function centreStitch(g,W,H,X,Y,t,least){const e=Math.max(1,Math.round(t*.4)),side=(P,n)=>{const a=P(mid(n)),b=P(mid(n)+1),more=Math.max(0,Math.ceil((least-(b-a))/2));return[a-more,b+more,(a+b)/2]};
+  const[x0,x1,cx]=side(X,W),[y0,y1,cy]=side(Y,H),ring=(o,w,c)=>{g.fillStyle=c;const a=x0-o,b=y0-o,l=x1-x0+2*o,h=y1-y0+2*o;g.fillRect(a,b,l,w);g.fillRect(a,b+h-w,l,w);g.fillRect(a,b+w,w,h-2*w);g.fillRect(a+l-w,b+w,w,h-2*w)};
+  ring(t+2*e,t+2*e,'#ffffff');ring(t+e,t,RED);return[cx,cy]}
 /* a small arrow whose tip is at x,y. dx,dy is the way it points */
 function arrow(g,x,y,dx,dy,s){g.beginPath();g.moveTo(x,y);g.lineTo(x-dx*s-dy*s*.7,y-dy*s-dx*s*.7);g.lineTo(x-dx*s+dy*s*.7,y-dy*s+dx*s*.7);g.closePath();g.fillStyle=RED;g.strokeStyle='#ffffff';g.lineWidth=Math.max(1,s*.16);g.lineJoin='miter';g.stroke();g.fill()}
 
@@ -78,5 +79,5 @@ function names(pal){const seen=pal.map(look),out=pal.map((_,i)=>plain(seen[i])),
   return out}
 /* a name for one more colour, without renaming the others */
 function nameNew(col,have){const l=look(col),n=plain(l),used=new Set(have);if(!used.has(n))return n;for(let k=2;;k++)if(!used.has(`${n} ${k}`))return`${n} ${k}`}
-Object.assign(Chart,{INK,SYMBOLS,inkFor,lum,symbol,swatch,lines,paint,centreLines,centreText,arrow,names,nameNew});
+Object.assign(Chart,{INK,SYMBOLS,inkFor,lum,symbol,swatch,lines,paint,centreStitch,centreText,arrow,names,nameNew});
 }

@@ -280,7 +280,8 @@ let memo={};
 const WHITE=[1,0,0];
 function convertPhoto(src,{wide,cols,mode='clean',outline=false,crop=[0,0,1,1],ops=[]}){
   const clean=mode!=='detailed',shaded=mode==='shaded',ratio=crop[3]*src.height/(crop[2]*src.width),a=analyse(src,crop,ops);
-  let W=wide,H=Math.max(1,Math.round(W*ratio));if(H>400){H=400;W=Math.max(1,Math.round(H/ratio))}
+  // always an odd number of stitches each way, so there is one stitch in the exact middle
+  const odd=v=>Math.max(1,Math.round((v-1)/2)*2+1);let W=odd(wide),H=odd(W*ratio);if(H>399){H=399;W=odd(H/ratio)}
   const on=outline?lineStitches(a,W,H):null,room=on?Math.max(2,cols-1):cols,base=shaded&&!on?Math.max(2,Math.min(room,Math.round(room*.67))):room;
   const f=clamp(Math.floor(Math.sqrt(150000/(W*H))),2,7),w=W*f,h=H*f,key=[W,H,clean,!!on,...crop].join();
   if(memo.src!==src||memo.key!==key){let p=on?resize(a.bare,a.w,a.h,w,h):sample(src,crop,w,h);const r=Math.max(1,Math.round(f*.3));p=kuwahara(p,w,h,r);if(clean&&!on)p=kuwahara(p,w,h,r);memo={src,key,p,flat:flatness(p,w,h)}}
